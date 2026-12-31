@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>跨年倒计时</title>
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Serif+SC:wght@500;700;900&family=Noto+Sans+SC:wght@300;400;500;700&display=swap">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #070418; color: #fff; touch-action: manipulation; user-select: none;
+  }
+  #bg { position: fixed; inset: 0; z-index: 0; background: url("assets/night.jpg") center/cover no-repeat; }
+  #bg::after { content: ""; position: absolute; inset: 0;
+    background: linear-gradient(180deg, rgba(7,4,24,.62) 0%, rgba(7,4,24,.35) 45%, rgba(7,4,24,.6) 100%); }
+  canvas { position: fixed; inset: 0; z-index: 1; }
+
+  .mute { position: fixed; top: calc(16px + env(safe-area-inset-top)); right: 16px; z-index: 6;
+    width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,.25);
+    background: rgba(255,255,255,.08); color: #ffe9a8; font-size: 18px; display: flex;
+    align-items: center; justify-content: center; cursor: pointer; backdrop-filter: blur(6px); }
+
+  .view { position: fixed; inset: 0; z-index: 3; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; padding: 28px 26px; text-align: center;
+    opacity: 0; visibility: hidden; transition: opacity .9s ease, visibility .9s ease; }
+  .view.on { opacity: 1; visibility: visible; }
+
+  .eyebrow { font-size: 13px; letter-spacing: 6px; color: #e6d6ff; margin-bottom: 16px; }
+  .clock { font-family: "Noto Serif SC", serif; font-weight: 700;
+    font-size: clamp(40px, 11vw, 56px); letter-spacing: 3px; color: #fff3d6;
+    text-shadow: 0 0 22px rgba(255,220,150,.4); font-variant-numeric: tabular-nums; }
+  .date { margin-top: 10px; font-size: 14px; letter-spacing: 3px; color: #cfc6ee; font-weight: 300; }
+  .cd-label { margin-top: 32px; font-size: 14px; letter-spacing: 3px; color: #e0d9f5; font-weight: 300; }
+  .cd { margin-top: 12px; font-family: "Noto Serif SC", serif; font-weight: 900;
+    font-size: clamp(32px, 9vw, 48px); letter-spacing: 4px; color: #ffd98a;
+    text-shadow: 0 0 24px rgba(255,180,120,.45); font-variant-numeric: tabular-nums; }
+  .line { margin-bottom: 26px; max-width: 340px; min-height: 40px; line-height: 1.6; font-size: clamp(20px, 5.5vw, 26px); letter-spacing: 2px; color: #ffe9a8; font-weight: 700; text-shadow: 0 0 16px rgba(255,210,130,.4); transition: opacity .5s ease; }
+
+  .big-num { font-family: "Noto Serif SC", serif; font-weight: 900;
+    font-size: clamp(90px, 28vw, 150px);
+    background: linear-gradient(120deg, #ffe9a8, #ff9ec4 50%, #a8c8ff);
+    -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 0 26px rgba(255,180,120,.45)); }
+
+  .title { font-family: "Noto Serif SC", serif; font-weight: 900;
+    font-size: clamp(30px, 8.5vw, 46px); line-height: 1.25;
+    background: linear-gradient(120deg, #ffe9a8, #ffb3d1 45%, #a8c8ff);
+    -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 0 18px rgba(255,200,120,.35)); }
+  .core { margin-top: 22px; max-width: 340px; font-family: "Noto Serif SC", serif; font-weight: 700;
+    font-size: clamp(19px, 5.4vw, 25px); line-height: 1.9; color: #ffe9f0;
+    text-shadow: 0 0 16px rgba(255,160,190,.4); }
+  .sub { margin-top: 18px; font-size: 15px; letter-spacing: 2px; color: #f2e9ff; font-weight: 300; }
+  .bless { margin-top: 20px; max-width: 330px; font-size: 15px; line-height: 2; color: #d8d2ee; font-weight: 300; }
+
+  .star { margin-top: 30px; width: 62px; height: 62px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; font-size: 30px; cursor: pointer;
+    background: radial-gradient(circle, rgba(255,220,150,.18), transparent 70%);
+    border: 1px solid rgba(255,220,150,.35); animation: breathe 2.6s ease-in-out infinite; }
+  .whisper { margin-top: 18px; max-width: 330px; min-height: 56px; font-size: 18px; line-height: 1.8;
+    color: #ff8fb8; font-weight: 700; letter-spacing: 1px; opacity: 0; transition: opacity .5s ease;
+    text-shadow: 0 0 14px rgba(255,110,165,.55); }
+  .whisper.on { opacity: 1; }
+  .whisper-tip { margin-top: 10px; font-size: 12px; letter-spacing: 2px; color: #9d90c9; }
+
+  .fadeup { opacity: 0; transform: translateY(22px); }
+  .fadeup.on { animation: fadeUp 1.1s cubic-bezier(.22,.8,.36,1) forwards; }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(22px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+
+  .cover { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 40%, rgba(36,21,72,.55) 0%, rgba(7,4,24,.82) 72%);
+    transition: opacity .9s ease, visibility .9s ease; }
+  .cover.off { opacity: 0; visibility: hidden; }
+  .cover .cname { font-family: "Noto Serif SC", serif; font-weight: 900;
+    font-size: clamp(40px, 12vw, 58px); letter-spacing: 8px; color: #ffe9a8;
+    filter: drop-shadow(0 0 22px rgba(255,210,130,.45)); animation: breathe 2.6s ease-in-out infinite; }
+  .cover .csub { margin-top: 14px; font-size: 14px; letter-spacing: 5px; color: #e6d6ff; }
+  .enter { margin-top: 42px; padding: 14px 38px; border: 1px solid rgba(255,220,150,.5);
+    border-radius: 999px; background: rgba(255,220,150,.08); color: #ffe9a8; font-size: 15px;
+    letter-spacing: 4px; cursor: pointer; backdrop-filter: blur(6px); transition: transform .2s ease, background .3s ease; }
+  .enter:active { transform: scale(.95); background: rgba(255,220,150,.18); }
+
+  .hint { position: fixed; left: 0; right: 0; bottom: calc(22px + env(safe-area-inset-bottom));
+    z-index: 4; text-align: center; font-size: 13px; letter-spacing: 3px; color: #cfc6ee;
+    opacity: 0; transition: opacity 1s ease; pointer-events: none; }
+  .hint.on { opacity: 1; animation: pulse 2.4s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
+</style>
+</head>
+<body>
+<div id="bg"></div>
+<canvas id="sky"></canvas>
+
+<button class="mute" id="mute">🔊</button>
+<audio id="bgm" loop preload="none"><source src="assets/huanlian.m4a" type="audio/mp4"></audio>
+
+<div class="view" id="view-waiting">
+  <div class="line" id="line">还有一会儿，2026 就要翻页了</div>
+  <div class="cd-label">距离新年零点还有</div>
+  <div class="cd" id="countdown">--:--:--</div>
+</div>
+
+<div class="view" id="view-countdown"><div class="big-num" id="bigNum">5</div></div>
+
+<div class="view" id="view-celebrate">
+  <div class="eyebrow fadeup" id="c-e1">2 0 2 7 · 新 年</div>
+  <div class="title fadeup" id="c-t1">新年快乐</div>
+  <div class="core fadeup" id="c-core">希望往后跨年，可以和你线下一起看浪漫烟火</div>
+  <div class="bless fadeup" id="c-b1">这一页只给你看，不用回——你看到就好。</div>
+  <div class="star fadeup" id="star">✦</div>
+  <div class="whisper" id="whisper"></div>
+  <div class="whisper-tip" id="whisperTip">长按星星，听一句悄悄话</div>
+</div>
+
+<div class="hint" id="hint">轻触屏幕 · 放一束烟花</div>
+
+<div class="cover" id="cover">
+  <div class="cname">萧郎</div>
+  <div class="csub">要跨年了喔！！！</div>
+  <button class="enter" id="enter">送你满屏烟火</button>
+</div>
+
+<script>
+const TARGET = new Date('2027-01-01T00:00:00+08:00');
+const COUNTDOWN_WINDOW = 5000;
+const demo = new URLSearchParams(location.search).has('demo');
+
+let state = 'intro';
+let actx = null;
+
+const bgm = document.getElementById('bgm');
+bgm.volume = .8;
+const voice = new Audio();
+voice.volume = 1;
+let muted = false;
+function playVoice(i) {
+  voice.pause();
+  voice.src = `assets/whisper${i+1}.m4a`;
+  voice.play().catch(() => {});
+  bgm.volume = .25;
+  voice.onended = () => { if (!muted) bgm.volume = .8; };
+}
+document.getElementById('mute').addEventListener('click', e => {
+  e.stopPropagation();
+  muted = !muted; bgm.muted = muted; voice.muted = muted;
+  document.getElementById('mute').textContent = muted ? '🔇' : '🔊';
+});
+
+function ensureAudio() {
+  if (!actx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) actx = new AC(); }
+  if (actx && actx.state === 'suspended') actx.resume();
+  bgm.play().catch(() => {});
+}
+
+function bell(freq, when, dur, vol) {
+  if (!actx) return;
+  const o = actx.createOscillator(), g = actx.createGain();
+  const o2 = actx.createOscillator(), g2 = actx.createGain();
+  o.type = 'sine'; o.frequency.value = freq;
+  o2.type = 'sine'; o2.frequency.value = freq * 2.02; g2.gain.value = .25;
+  g.gain.setValueAtTime(0, when);
+  g.gain.linearRampToValueAtTime(vol, when + .015);
+  g.gain.exponentialRampToValueAtTime(.0001, when + dur);
+  o.connect(g); o2.connect(g2); g2.connect(g); g.connect(actx.destination);
+  o.start(when); o2.start(when); o.stop(when + dur); o2.stop(when + dur);
+}
+function chime(final) {
+  if (!actx) return;
+  const t = actx.currentTime;
+  if (final) { bell(392, t, 2.2, .3); bell(392, t + .35, 2.2, .3); bell(392, t + .7, 2.6, .32); }
+  else bell(660, t, .5, .16);
+}
+function boom() {
+  if (!actx) return;
+  const t = actx.currentTime;
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = 'triangle';
+  o.frequency.setValueAtTime(130 + Math.random()*70, t);
+  o.frequency.exponentialRampToValueAtTime(34, t + .35);
+  g.gain.setValueAtTime(.16, t);
+  g.gain.exponentialRampToValueAtTime(.0001, t + .5);
+  o.connect(g); g.connect(actx.destination);
+  o.start(t); o.stop(t + .5);
+}
+function whoosh() {
+  if (!actx) return;
+  const t = actx.currentTime;
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = 'sawtooth';
+  o.frequency.setValueAtTime(280, t);
+  o.frequency.exponentialRampToValueAtTime(900, t + .35);
+  g.gain.setValueAtTime(.04, t);
+  g.gain.exponentialRampToValueAtTime(.0001, t + .35);
+  o.connect(g); g.connect(actx.destination);
+  o.start(t); o.stop(t + .35);
+}
+
+const sky = document.getElementById('sky'), sctx = sky.getContext('2d');
+let W, H, DPR;
+const stars = [], particles = [], rockets = [], embers = [], quotePop = [], flashes = [];
+const palette = ['#ffd98a', '#ff9ec4', '#a8c8ff', '#c9a8ff', '#9ff0d6', '#fff3d6', '#ffb37a'];
+const quotes = ['心想事成','开心快乐','万事如意','暴富','暴美','工作顺利','平安喜乐','得偿所愿','前程似锦','好运连连','心情晴朗','生活明朗','日子滚烫','未来可期','热爱可抵岁月漫长','眼里有光','心中有暖','身边有爱','脚下有路','前程光明','梦想成真','所遇皆良善','所行化坦途','一路生花','未来熠熠','岁岁平安','年年胜意','朝朝欢喜','暮暮安宁','日有小暖','岁有小安','温柔有趣','烟火常伴','欢喜常在','笑里有光','心里有甜','日子有盼','生活有光','工作顺心','事业顺遂','钱包鼓鼓','睡眠好好','吃饭香香','身体棒棒','心情美美','好运多多','福气满满','烦恼清零','快乐加倍','幸福翻倍','万事顺意','诸事皆宜','百事从欢','顺遂无虞','皆得所愿','吉星高照','鸿运当头','福星高照','喜气盈门','春风得意','鹏程万里','一帆风顺','马到成功','蒸蒸日上','欣欣向荣','红红火火','甜甜蜜蜜','和和美美','团团圆圆','长长久久','岁岁年年','朝朝暮暮','年年有余','步步生花','事事如意','日日欢喜','夜夜安眠','月月顺心','季季平安','年年好运'];
+
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  sky.width = W * DPR; sky.height = H * DPR;
+  sky.style.width = W + 'px'; sky.style.height = H + 'px';
+  sctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  makeStars();
+}
+function makeStars() {
+  stars.length = 0;
+  const n = Math.floor(W * H / 5500);
+  for (let i = 0; i < n; i++) stars.push({ x: Math.random()*W, y: Math.random()*H, r: Math.random()*1.3+.3, p: Math.random()*6.28, s: Math.random()*.02+.008 });
+}
+function explode(x, y, color, big) {
+  const c = color || palette[Math.floor(Math.random()*palette.length)];
+  const count = big ? 90 + Math.floor(Math.random()*30) : 50 + Math.floor(Math.random()*20);
+  for (let i = 0; i < count; i++) {
+    const ang = Math.PI*2*i/count + (Math.random()-.5)*.12;
+    const shell = Math.random();
+    const sp = (big?6.6:5.0) * (.6 + shell*.65) + 1.4;
+    particles.push({ x, y, px: x, py: y, vx: Math.cos(ang)*sp, vy: Math.sin(ang)*sp, life: 1, decay: Math.random()*.015+.011, color: shell>.72 ? '#ffffff' : c, r: Math.random()*1.6+.9 });
+  }
+  const em = big ? 20 : 10;
+  for (let i = 0; i < em; i++) embers.push({ x, y, px: x, py: y, vx: (Math.random()-.5)*1.5, vy: Math.random()*1.2+.4, life: 1, decay: Math.random()*.012+.008, color: '#ffd98a', r: Math.random()*1.4+.6 });
+  flashes.push({ x, y, life: 1, decay: .06, r: big?26:18, color: c });
+  if (state === 'waiting') placeQuote(x, y);
+  boom();
+}
+function inSafe(x, y) { return x > W*.24 && x < W*.76 && y > H*.22 && y < H*.72; }
+function spotFree(x, y) {
+  for (const q of quotePop) if (Math.abs(q.x-x) < 120 && Math.abs(q.y-y) < 54) return false;
+  return true;
+}
+function placeQuote(x, y) {
+  if (quotePop.length >= 5 || inSafe(x, y)) return;
+  let sx = x, sy = y - 12, ok = spotFree(sx, sy);
+  if (!ok) {
+    const side = x < W/2;
+    for (let k = 0; k < 3 && !ok; k++) {
+      sx = side ? W*(.08+Math.random()*.16) : W*(.76+Math.random()*.16);
+      sy = H*(.18+Math.random()*.4);
+      ok = spotFree(sx, sy);
+    }
+  }
+  if (!ok) return;
+  quotePop.push({ x: sx, y: sy, text: quotes[Math.floor(Math.random()*quotes.length)], life: 1, decay: .016 });
+}
+function launch(big) {
+  const tx = W*(.12+Math.random()*.76);
+  rockets.push({ x: tx, y: H+10, tx, ty: H*(.12+Math.random()*.35), color: palette[Math.floor(Math.random()*palette.length)], big: !!big });
+  whoosh();
+}
+function drawSky() {
+  sctx.globalCompositeOperation = 'destination-out';
+  sctx.fillStyle = 'rgba(0,0,0,.22)'; sctx.fillRect(0,0,W,H);
+  sctx.globalCompositeOperation = 'lighter';
+  for (const st of stars) {
+    st.p += st.s; const a = .35 + Math.abs(Math.sin(st.p))*.55;
+    sctx.beginPath(); sctx.arc(st.x, st.y, st.r, 0, Math.PI*2);
+    sctx.fillStyle = `rgba(255,255,255,${a})`; sctx.fill();
+  }
+  for (let i = rockets.length-1; i >= 0; i--) {
+    const r = rockets[i]; r.y -= (r.y-r.ty)*.12+3.0;
+    sctx.beginPath(); sctx.arc(r.x, r.y, 2.2, 0, Math.PI*2); sctx.fillStyle = r.color; sctx.fill();
+    if (r.y <= r.ty+6) { explode(r.x, r.y, r.color, r.big); rockets.splice(i,1); }
+  }
+  for (let i = flashes.length-1; i >= 0; i--) {
+    const f = flashes[i]; f.life -= f.decay;
+    if (f.life <= 0) { flashes.splice(i,1); continue; }
+    const g = sctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r);
+    g.addColorStop(0, `rgba(255,255,255,${.85*f.life})`);
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    sctx.fillStyle = g;
+    sctx.beginPath(); sctx.arc(f.x, f.y, f.r, 0, Math.PI*2); sctx.fill();
+  }
+  for (let i = particles.length-1; i >= 0; i--) {
+    const p = particles[i];
+    p.px = p.x; p.py = p.y;
+    p.vx *= .99; p.vy *= .99; p.vy += .03; p.x += p.vx; p.y += p.vy; p.life -= p.decay;
+    if (p.life <= 0) { particles.splice(i,1); continue; }
+    const a = Math.max(p.life,0) * (inSafe(p.x,p.y) ? .3 : 1);
+    sctx.strokeStyle = p.color; sctx.globalAlpha = a; sctx.lineWidth = p.r;
+    sctx.beginPath(); sctx.moveTo(p.px, p.py); sctx.lineTo(p.x, p.y); sctx.stroke();
+    sctx.beginPath(); sctx.arc(p.x, p.y, p.r*.8, 0, Math.PI*2); sctx.fillStyle = p.color; sctx.fill();
+    sctx.globalAlpha = 1;
+  }
+  for (let i = embers.length-1; i >= 0; i--) {
+    const p = embers[i];
+    p.px = p.x; p.py = p.y;
+    p.vx *= .99; p.vy *= .99; p.vy += .03; p.x += p.vx; p.y += p.vy; p.life -= p.decay;
+    if (p.life <= 0) { embers.splice(i,1); continue; }
+    const a = Math.max(p.life,0) * (inSafe(p.x,p.y) ? .3 : 1);
+    sctx.strokeStyle = p.color; sctx.globalAlpha = a; sctx.lineWidth = p.r;
+    sctx.beginPath(); sctx.moveTo(p.px, p.py); sctx.lineTo(p.x, p.y); sctx.stroke();
+    sctx.beginPath(); sctx.arc(p.x, p.y, p.r*.8, 0, Math.PI*2); sctx.fillStyle = p.color; sctx.fill();
+    sctx.globalAlpha = 1;
+  }
+  for (let i = quotePop.length-1; i >= 0; i--) {
+    const q = quotePop[i];
+    q.y -= .35; q.life -= q.decay;
+    if (q.life <= 0) { quotePop.splice(i,1); continue; }
+    const size = q.text.length >= 7 ? 16 : q.text.length >= 5 ? 19 : 23;
+    sctx.globalAlpha = Math.max(q.life, 0);
+    sctx.font = `400 ${size}px "Noto Sans SC", sans-serif`;
+    sctx.textAlign = 'center';
+    sctx.fillStyle = '#fff3d6';
+    sctx.fillText(q.text, q.x, q.y);
+    sctx.globalAlpha = 1;
+  }
+}
+
+const $ = id => document.getElementById(id);
+function show(v) { ['view-waiting','view-countdown','view-celebrate'].forEach(x => $(x).classList.remove('on')); if (v) $(v).classList.add('on'); }
+function pad(n) { return String(n).padStart(2,'0'); }
+const fmtClock = d => `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+const fmtDate = d => `${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日`;
+
+function fmtCountdown(ms) {
+  let s = Math.max(0, Math.floor(ms/1000));
+  const h = Math.floor(s/3600), m = Math.floor(s%3600/60), sec = s%60;
+  return h > 0 ? `${pad(h)}:${pad(m)}:${pad(sec)}` : `${pad(m)}:${pad(sec)}`;
+}
+
+const waitingLines = [
+  '2026 马上就要翻页了',
+  '满屏烟花祝福送给你',
+  '今年的最后一点时间',
+  '分你一半',
+  '我在等新年的第一秒',
+  '当然要记得许愿喔！！！'
+];
+let lineIdx = 0;
+setInterval(() => {
+  if (state !== 'waiting') return;
+  lineIdx = (lineIdx + 1) % waitingLines.length;
+  const el = $('line'); el.style.opacity = 0;
+  setTimeout(() => { el.textContent = waitingLines[lineIdx]; el.style.opacity = 1; }, 400);
+}, 4200);
+
+const whispers = [
+  '希望你可以在新的一年里平安健康，无忧无虑，每一天的生活都可以像烟花一样绚烂多彩。',
+  '也希望在2027年，我们都可以遇见更好的自己，加倍好运，加倍幸福。',
+  '当然啦，也希望在来年的跨年那天可以一起看烟火。所以跨年快乐。记得千万要许愿哦'
+];
+let whisperIdx = -1, pressTimer = null;
+function nextWhisper() {
+  whisperIdx = (whisperIdx + 1) % whispers.length;
+  const w = $('whisper'); w.textContent = whispers[whisperIdx]; w.classList.add('on');
+  $('whisperTip').textContent = '再长按，换一句';
+  playVoice(whisperIdx);
+}
+function pressStart() { pressTimer = setTimeout(nextWhisper, 550); }
+function pressEnd() { clearTimeout(pressTimer); }
+$('star').addEventListener('touchstart', e => { e.stopPropagation(); pressStart(); }, { passive: true });
+$('star').addEventListener('touchend', pressEnd);
+$('star').addEventListener('mousedown', e => { e.stopPropagation(); pressStart(); });
+$('star').addEventListener('mouseup', pressEnd);
+$('star').addEventListener('mouseleave', pressEnd);
+
+let celebrated = false;
+function enterCelebrate(late) {
+  if (celebrated) return; celebrated = true;
+  state = 'celebrate'; show('view-celebrate');
+  chime(true);
+  if (late) $('c-b1').textContent = '很幸运遇见你喔~';
+  const seq = [['c-e1',.3],['c-t1',.7],['c-core',1.4],['c-b1',2.3],['star',3.0],['whisperTip',3.2]];
+  seq.forEach(([id,d]) => setTimeout(() => $(id).classList.add('on'), d*1000));
+  setInterval(() => { launch(true); if (Math.random()<.5) launch(false); }, 500);
+  for (let i=0;i<4;i++) setTimeout(() => launch(true), i*250);
+}
+
+let lastCountSec = -1;
+function loop() {
+  const now = new Date();
+  const diff = TARGET - now;
+  if (demo || diff <= 0) { if (state !== 'celebrate') enterCelebrate(diff <= 0 && !demo); }
+  else if (diff <= COUNTDOWN_WINDOW) {
+    if (state !== 'countdown') { state = 'countdown'; show('view-countdown'); }
+    const sec = Math.ceil(diff/1000);
+    if (sec !== lastCountSec) { lastCountSec = sec; $('bigNum').textContent = sec > 0 ? sec : 0; if (sec>0) chime(false); }
+  } else if (state === 'waiting') {
+    $('countdown').textContent = fmtCountdown(diff);
+  }
+  requestAnimationFrame(drawSky);
+}
+
+let timer = setInterval(loop, 200);
+loop();
+
+function start() {
+  ensureAudio();
+  $('cover').classList.add('off');
+  $('hint').classList.add('on');
+  if (demo || TARGET - new Date() <= 0) enterCelebrate(TARGET - new Date() <= 0 && !demo);
+  else { state = 'waiting'; show('view-waiting'); setTimeout(launch, 400); setInterval(launch, 900); }
+}
+$('enter').addEventListener('click', start);
+
+function tap(x, y) {
+  if (state === 'intro') return;
+  explode(x, y, null, true);
+  setTimeout(launch, 150);
+}
+let lastMove = null;
+window.addEventListener('touchstart', e => { const t = e.touches[0]; tap(t.clientX, t.clientY); }, { passive: true });
+window.addEventListener('mousedown', e => tap(e.clientX, e.clientY));
+window.addEventListener('touchmove', e => {
+  if (state === 'intro') return;
+  const t = e.touches[0];
+  if (lastMove && Math.hypot(t.clientX-lastMove.x, t.clientY-lastMove.y) > 8) {
+    embers.push({ x: t.clientX, y: t.clientY, vx:(Math.random()-.5)*.6, vy:(Math.random()-.5)*.6, life:.8, decay:.02, color:'#c9a8ff', r:Math.random()*1.4+.6 });
+  }
+  lastMove = { x: t.clientX, y: t.clientY };
+}, { passive: true });
+window.addEventListener('mousemove', e => {
+  if (state === 'intro') return;
+  if (lastMove && Math.hypot(e.clientX-lastMove.x, e.clientY-lastMove.y) > 8) {
+    embers.push({ x: e.clientX, y: e.clientY, vx:(Math.random()-.5)*.6, vy:(Math.random()-.5)*.6, life:.8, decay:.02, color:'#c9a8ff', r:Math.random()*1.4+.6 });
+  }
+  lastMove = { x: e.clientX, y: e.clientY };
+});
+window.addEventListener('resize', resize);
+resize();
+</script>
+</body>
+</html>
